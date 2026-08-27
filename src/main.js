@@ -297,7 +297,10 @@ const state = {
   // 學習模式：目前展開到第幾步、練習題作答狀況（答案本身不進 localStorage,只存對錯）
   // level：初階／進階／高級。使用者反映一次攤開全部太長，分階讓初學者先看得完。
   learning: { kind: 'natal', openStep: 'self', quizOpen: false, answers: {}, level: 'basic' },
-  annualLearning: { topic: 'overview', started: false, openStep: 0, answers: {}, compareA: null, compareB: null, year: null, view: 'step', span: 10 },
+  annualLearning: {
+    topic: 'overview', started: false, openStep: 0, answers: {}, compareA: null, compareB: null,
+    year: null, view: 'step', rangeFrom: null, rangeTo: null,
+  },
   // 目前這張命盤的學習進度（由 localStorage 讀入，依命盤識別碼分開存）
   learningProgress: { palaces: {}, lastPalace: null },
   limitIdx: 0,
@@ -470,7 +473,10 @@ async function computeAllInner(parsed) {
   // 不清乾淨的話會出現「換了一張盤卻沿用上一張的答對紀錄」
   // 階段是使用者的學習偏好，換命盤不該重設，所以從 localStorage 讀回來
   state.learning = { kind: 'natal', openStep: 'self', quizOpen: false, answers: {}, level: loadLearningLevel() };
-  state.annualLearning = { topic: 'overview', started: false, openStep: 0, answers: {}, compareA: null, compareB: null, year: null, view: 'step', span: 10 };
+  state.annualLearning = {
+    topic: 'overview', started: false, openStep: 0, answers: {}, compareA: null, compareB: null,
+    year: null, view: 'step', rangeFrom: null, rangeTo: null,
+  };
   state.learningProgress = R.loadProgress(safeLocalStorage(), R.chartKeyOf(input));
   // 姓名學分頁帶入目前排盤的姓名(使用者若在姓名學頁另外手動改過，下次重新排盤/切換命盤時仍會被目前這筆姓名蓋過——
   // 這是預期行為，「帶入」的意思就是跟著目前排盤的人走)
@@ -1769,14 +1775,23 @@ function annualYearTimelineHtml(selectedYear, overview) {
   </div>`;
 }
 
+/** 多年走向的起訖年下拉。與單年選擇共用同一個虛歲 1～120 合法範圍。 */
+function annualRangeOptions(selectedYear) {
+  const { from, to } = annualYearBounds();
+  const options = [];
+  for (let year = from; year <= to; year += 1) {
+    options.push(`<option value="${year}"${year === selectedYear ? ' selected' : ''}>${year}（${R.annualGanZhi(year)}）</option>`);
+  }
+  return options.join('');
+}
+
 /**
- * 多年總覽。回答的是「這幾十年裡，哪幾年的盤面變動比較大」，
- * 讓人不必一年一年點進去才知道要看哪一年。
- * 每一列的重點年理由都由 buildAnnualOverview() 從盤面事實算出來，可以逐條回查；
- * 這裡不排「哪一年比較好」，也不預測事件。
+ * 多年走向。先回答「這幾年怎麼變」，再把四化落點表收進技術資料。
+ * 所有主線、年度摘要與轉折都由 buildAnnualTrend() 重組既有盤面事實；
+ * 不排哪一年比較好，也不預測必然事件。
  */
-function annualOverviewHtml(overview, selectedYear) {
-  const rows = overview.rows.map((row) => {
+function annualOverviewHtml(trend, selectedYear) {
+  const rows = trend.rows.map((row) => {
     const flights = row.flights.map((f) => `<span class="mut ${MUT_CLASS[f.mutagen]}">${f.mutagen}</span>${esc(f.palaceName)}`).join('　');
     const cls = ['annual-ov-row', row.key ? `is-key is-key--${row.level}` : '', row.year === selectedYear ? 'is-selected' : '', row.current ? 'is-now' : ''].filter(Boolean).join(' ');
     return `<tr class="${cls}">
@@ -1787,21 +1802,47 @@ function annualOverviewHtml(overview, selectedYear) {
       <td class="annual-ov-why">${row.key ? `<ul>${row.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : '<span class="annual-ov-quiet">無集中訊號</span>'}</td>
     </tr>`;
   }).join('');
-  const spans = [5, 10, 20, 0].map((n) => `<button type="button" class="topic-pill${state.annualLearning.span === n ? ' active' : ''}" data-annual-span="${n}">${n === 0 ? '整張命盤' : `前後 ${n} 年`}</button>`).join('');
+  const shortcut = (length) => `<button type="button" class="topic-pill${trend.from === selectedYear && trend.rows.length === length ? ' active' : ''}" data-annual-range-years="${length}">從 ${selectedYear} 起看 ${length} 年</button>`;
+  const focus = trend.recurringFocus.length
+    ? trend.recurringFocus.map((item) => `<li><b>${esc(item.lifeArea)}</b><span>${item.years.join('、')} 年</span><p>${esc(item.meaning)}</p></li>`).join('')
+    : `<li class="is-empty"><p>這個區間沒有同一個${trend.topic === 'overview' ? '' : `「${esc(trend.topicLabel)}」相關`}宮位連續兩年被四化觸及，重心較分散，直接看逐年轉換即可。</p></li>`;
+  const phases = trend.phases.map((phase) => `<li><b>${phase.from}${phase.to === phase.from ? '' : `–${phase.to}`}</b><span>${esc(phase.majorLimit ?? (phase.key === 'before-start' ? '尚未起運' : '無大限資料'))}</span><p>${esc(phase.meaning)}</p></li>`).join('');
+  const keyTurns = trend.keyTurns.length
+    ? trend.keyTurns.map((turn) => `<li><button type="button" data-annual-open-year="${turn.year}">${turn.year}</button><span>${esc(turn.label)}</span><p>${esc(turn.meaning)}</p></li>`).join('')
+    : '<li class="is-empty"><p>這個區間沒有遇到大限切換，也沒有多種盤面訊號同時集中的年份。</p></li>';
+  const years = trend.years.map((row, index) => `<article class="annual-trend-year${row.year === selectedYear ? ' is-selected' : ''}">
+    <header><div><b>${row.year}・${esc(row.ganZhi)}</b><small>虛歲 ${row.nominalAge}・流年命宮 ${esc(row.annualPalace ?? '—')}</small></div><button type="button" class="mini-btn" data-annual-open-year="${row.year}">深入看這一年</button></header>
+    <p class="annual-trend-year__stage">${esc(row.stage)}</p>
+    <dl><div><dt>推動與機會</dt><dd>${esc(row.opportunity)}</dd></div><div><dt>壓力與調整</dt><dd>${esc(row.pressure)}</dd></div></dl>
+    <p class="annual-trend-year__shift"><b>${index === 0 ? '區間起點：' : '和前一年相比：'}</b>${esc(row.transition)}</p>
+  </article>`).join('');
   return `<div class="annual-overview">
     <div class="annual-overview__head">
-      <div><b>多年總覽</b><small>${overview.from}–${overview.to}，共 ${overview.rows.length} 年；標記重點年 ${overview.keyYears.length} 個</small></div>
-      <div class="annual-overview__spans" role="group" aria-label="總覽範圍">${spans}</div>
+      <div><b>多年走向</b><small>${trend.from}–${trend.to}，共 ${trend.rows.length} 年・${esc(trend.topicLabel)}</small></div>
+      <div class="annual-overview__spans" role="group" aria-label="快速選擇年份範圍">${shortcut(3)}${shortcut(5)}</div>
     </div>
-    <p class="annual-overview__how">${esc(overview.howToRead)}</p>
-    ${overview.keyYears.length ? `<p class="annual-overview__keys">重點年：${overview.keyYears.slice(0, 12).map((r) => `<button type="button" class="annual-key-pill is-key--${r.level}" data-annual-year="${r.year}">${r.year}</button>`).join('')}${overview.keyYears.length > 12 ? `<span class="annual-ov-quiet">…另有 ${overview.keyYears.length - 12} 年</span>` : ''}</p>` : '<p class="annual-overview__keys annual-ov-quiet">這段區間沒有訊號特別集中的年份。</p>'}
-    <div class="annual-overview__scroll">
-      <table class="annual-ov-table">
-        <thead><tr><th scope="col">年份</th><th scope="col">大限</th><th scope="col">流年命宮</th><th scope="col">流年四化落點</th><th scope="col">為什麼標記</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
+    <form class="annual-range-form" id="annual-range-form">
+      <label>從<select id="annual-range-from" aria-label="起始年份">${annualRangeOptions(trend.from)}</select></label>
+      <label>看到<select id="annual-range-to" aria-label="結束年份">${annualRangeOptions(trend.to)}</select></label>
+      <button type="submit" class="mini-btn">套用區間</button>
+    </form>
+    <p class="annual-overview__how">${esc(trend.howToRead)}</p>
+    <section class="annual-trend-summary"><h4>${trend.from}–${trend.to} 的主線</h4><p>${esc(trend.summary)}</p></section>
+    <div class="annual-trend-groups">
+      <section><h4>十年背景</h4><ul>${phases}</ul></section>
+      <section><h4>反覆出現的生活領域</h4><ul>${focus}</ul></section>
+      <section><h4>轉折年份</h4><ul>${keyTurns}</ul></section>
     </div>
-    <p class="annual-overview__limit">${esc(overview.limitation)}</p>
+    <section class="annual-trend-years"><h4>逐年怎麼走</h4>${years}</section>
+    <details class="annual-technical"><summary>查看技術資料：大限、流年命宮與四化落點</summary>
+      <div class="annual-overview__scroll">
+        <table class="annual-ov-table">
+          <thead><tr><th scope="col">年份</th><th scope="col">大限</th><th scope="col">流年命宮</th><th scope="col">流年四化落點</th><th scope="col">為什麼標記</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </details>
+    <p class="annual-overview__limit">${esc(trend.limitation)}</p>
   </div>`;
 }
 
@@ -1889,23 +1930,15 @@ function renderAnnualLearningPanel() {
     ${progress.lastStep ? '<button type="button" class="btn-ghost" id="annual-continue">繼續上次學習</button>' : ''}
     <button type="button" class="btn-primary" id="annual-start">${progress.lastStep ? '從第一步開始' : '開始逐步判讀'}</button></div>`;
 
-  // 原本這裡跑兩次 buildAnnualOverview：一次給時間軸（整段 120 年）、一次給總覽表格（區間）。
-  // 但區間永遠是整段的子集合，第二次掃描等於白算。改成只掃一次整段，再切片給總覽用。
-  // 掃描結果也用命盤＋主題當鍵做單筆快取——同一次互動裡常會連續重繪好幾次（點步驟、答題、
-  // 展開折疊都會重畫），沒必要每次重掃。鍵包含 chartKey 與 topic，換命盤或換主題就自然失效。
+  // 120 年掃描只供上方時間軸標記使用，繼續走快取。多年走向則依使用者自訂的起訖年建構；
+  // 預設從目前選取年往後看五年，不再用「前後十年」把已過與未來混在一起。
   const bounds = annualYearBounds();
-  const span = state.annualLearning.span;
-  const overviewRange = span === 0
-    ? { from: bounds.from, to: bounds.to }
-    : { from: Math.max(bounds.from, year - span), to: Math.min(bounds.to, year + span) };
   const timelineScan = annualScanCached(bounds, topic);
-  const overview = {
-    ...timelineScan,
-    from: overviewRange.from,
-    to: overviewRange.to,
-    rows: timelineScan.rows.filter((row) => row.year >= overviewRange.from && row.year <= overviewRange.to),
-  };
-  overview.keyYears = overview.rows.filter((row) => row.key).sort((a, b) => b.score - a.score || a.year - b.year);
+  const rangeFrom = Math.max(bounds.from, Math.min(bounds.to, state.annualLearning.rangeFrom ?? year));
+  const rangeTo = Math.max(rangeFrom, Math.min(bounds.to, state.annualLearning.rangeTo ?? (rangeFrom + 4)));
+  const trend = R.buildAnnualTrend({
+    ziWei: state.data.ziWei, input: state.data.input, fromYear: rangeFrom, toYear: rangeTo, topic,
+  });
   const isOverview = state.annualLearning.view === 'overview';
   const thisYear = new Date().getFullYear();
 
@@ -1928,9 +1961,9 @@ function renderAnnualLearningPanel() {
     <div class="annual-topics" role="group" aria-label="研究主題">${topics}</div>
     <div class="annual-view-tabs" role="tablist" aria-label="流年學習檢視">
       <button type="button" role="tab" aria-selected="${!isOverview}" class="${!isOverview ? 'active' : ''}" data-annual-view="step">逐步學習這一年</button>
-      <button type="button" role="tab" aria-selected="${isOverview}" class="${isOverview ? 'active' : ''}" data-annual-view="overview">多年總覽</button>
+      <button type="button" role="tab" aria-selected="${isOverview}" class="${isOverview ? 'active' : ''}" data-annual-view="overview">多年走向</button>
     </div>
-    ${isOverview ? annualOverviewHtml(overview, year) : `
+    ${isOverview ? annualOverviewHtml(trend, year) : `
     <div class="learn-progress"><span>這一年的學習進度：${summary.completed}／${summary.total}</span><div class="learn-progress-bar"><i style="width:${summary.percent}%"></i></div>
       ${summary.quizAnswered ? `<small>練習答對 ${summary.quizCorrect}／${summary.quizAnswered}</small>` : ''}
       <button type="button" class="mini-btn" id="annual-restart">重新開始本年度</button><button type="button" class="mini-btn" id="annual-reset-all">重設全部流年進度</button></div>
@@ -2044,6 +2077,8 @@ function bindLearningPanel() {
       // 每次重新切進流年學習就把年份交還給大限瀏覽器，回到「現在這一年」；
       // 使用者在時間軸上選過的年份不需要跨分頁記住，記住反而讓人搞不清楚現在看的是哪一年。
       state.annualLearning.year = null;
+      state.annualLearning.rangeFrom = null;
+      state.annualLearning.rangeTo = null;
       if (state.learning.kind === 'annual') {
         const lesson = R.buildAnnualLesson({ ...state.data, year: currentLuckSelection().year, topic: state.annualLearning.topic });
         state.selectedPalace = lesson.context.annualPalace?.name ?? state.selectedPalace;
@@ -2065,8 +2100,27 @@ function bindLearningPanel() {
     $('#annual-year-today')?.addEventListener('click', () => jumpToYear(new Date().getFullYear()));
     $$('#view-dashboard [data-annual-view]').forEach((btn) =>
       btn.addEventListener('click', () => { state.annualLearning.view = btn.dataset.annualView; renderDashboard(); }));
-    $$('#view-dashboard [data-annual-span]').forEach((btn) =>
-      btn.addEventListener('click', () => { state.annualLearning.span = Number(btn.dataset.annualSpan); renderDashboard(); }));
+    $$('#view-dashboard [data-annual-range-years]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        const bounds = annualYearBounds();
+        const from = annualLearningYear();
+        state.annualLearning.rangeFrom = from;
+        state.annualLearning.rangeTo = Math.min(bounds.to, from + Number(btn.dataset.annualRangeYears) - 1);
+        renderDashboard();
+      }));
+    $('#annual-range-form')?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const from = Number($('#annual-range-from').value);
+      const to = Number($('#annual-range-to').value);
+      state.annualLearning.rangeFrom = Math.min(from, to);
+      state.annualLearning.rangeTo = Math.max(from, to);
+      renderDashboard();
+    });
+    $$('#view-dashboard [data-annual-open-year]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        state.annualLearning.view = 'step';
+        jumpToYear(Number(btn.dataset.annualOpenYear));
+      }));
     $$('#view-dashboard [data-annual-review]').forEach((btn) =>
       btn.addEventListener('click', () => {
         const year = annualLearningYear();

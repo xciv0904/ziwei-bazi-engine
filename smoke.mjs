@@ -1037,33 +1037,51 @@ $('#annual-year-today').click();
 await settle();
 check('回到今年按鈕會跳回當年', Number($('.annual-year-chip.active').dataset.annualYear) === new Date().getFullYear());
 
-// --- 多年總覽 ---
+// --- 可自訂區間的多年走向 ---
 $('[data-annual-view="overview"]').click();
 await settle();
-check('可切換到多年總覽', !!$('.annual-overview') && !$('.annual-step-card'));
-check('總覽列出年份、大限、流年命宮、四化落點與標記原因', (() => {
-  const heads = $$('.annual-ov-table thead th').map((el) => el.textContent);
-  return ['年份', '大限', '流年命宮', '流年四化落點', '為什麼標記'].every((h) => heads.includes(h));
+check('可切換到多年走向', !!$('.annual-overview') && !$('.annual-step-card'));
+check('多年走向預設從所選年往後五年', $$('.annual-trend-year').length === 5
+  && Number($('#annual-range-from option[selected]').value) === new Date().getFullYear()
+  && Number($('#annual-range-to option[selected]').value) === new Date().getFullYear() + 4);
+check('每一年直接列出年度舞台、推動、壓力與跨年轉換', (() => {
+  const cards = $$('.annual-trend-year');
+  return cards.length === 5 && cards.every((card) => card.textContent.includes('推動與機會') && card.textContent.includes('壓力與調整'))
+    && cards.slice(1).every((card) => card.textContent.includes('和前一年相比'));
 })());
-check('總覽預設前後 10 年，共 21 列', $$('.annual-ov-table tbody tr').length === 21);
+check('先解釋跨年主線、十年背景與轉折意義', (() => {
+  const text = $('.annual-overview').textContent;
+  return text.includes('的主線') && text.includes('十年背景') && text.includes('反覆出現的生活領域') && text.includes('轉折年份');
+})());
+check('技術資料預設收合，但仍保留年份、大限、流年命宮、四化落點與標記原因', (() => {
+  const heads = $$('.annual-ov-table thead th').map((el) => el.textContent);
+  return !$('.annual-technical').open && ['年份', '大限', '流年命宮', '流年四化落點', '為什麼標記'].every((h) => heads.includes(h));
+})());
 check('重點年有列出可回查的理由，不是只給一個分數', (() => {
   const keyRow = $('.annual-ov-row.is-key');
-  return !!keyRow && keyRow.querySelectorAll('.annual-ov-why li').length > 0;
+  return !keyRow || keyRow.querySelectorAll('.annual-ov-why li').length > 0;
 })());
-check('總覽明講標記只代表訊號集中，不代表吉凶', (() => {
+check('多年走向明講不預言，也不替年份排名好壞', (() => {
   const text = $('.annual-overview').textContent;
-  return text.includes('不代表運勢比較好或比較壞') && text.includes('不排序哪一年比較順利');
+  return text.includes('不是事件預言') && text.includes('不替年份排名好壞') && text.includes('不能保證');
 })());
-$('[data-annual-span="20"]').click();
+$('[data-annual-range-years="3"]').click();
 await settle();
-check('可調整總覽範圍', $$('.annual-ov-table tbody tr').length === 41);
-$('[data-annual-span="0"]').click();
+check('可一鍵從所選年往後看三年', $$('.annual-trend-year').length === 3 && $$('.annual-ov-table tbody tr').length === 3);
+$('[data-annual-range-years="5"]').click();
 await settle();
-check('整張命盤範圍可掃完 120 年', $$('.annual-ov-table tbody tr').length === 120);
+check('可一鍵從所選年往後看五年', $$('.annual-trend-year').length === 5 && $$('.annual-ov-table tbody tr').length === 5);
+$('#annual-range-from').value = String(new Date().getFullYear() + 1);
+$('#annual-range-to').value = String(new Date().getFullYear() + 7);
+$('#annual-range-form').dispatchEvent(new w.Event('submit'));
+await settle();
+check('可自行決定起訖年份，不限三年或五年', $$('.annual-trend-year').length === 7
+  && Number($('#annual-range-from option[selected]').value) === new Date().getFullYear() + 1
+  && Number($('#annual-range-to option[selected]').value) === new Date().getFullYear() + 7);
 const jumpTarget = $$('.annual-ov-year')[3].textContent.slice(0, 4);
 $$('.annual-ov-year')[3].click();
 await settle();
-check('從總覽點年份會跳回逐步學習的那一年', $('.annual-year-chip.active').dataset.annualYear === jumpTarget);
+check('從技術資料點年份會切換到該年份', $('.annual-year-chip.active').dataset.annualYear === jumpTarget);
 
 // --- 回顧驗盤（只對過去年份出現） ---
 $('[data-annual-view="step"]').click();

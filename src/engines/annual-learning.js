@@ -597,6 +597,144 @@ export function buildAnnualOverview({ ziWei, input, fromYear, toYear, topic = 'o
   };
 }
 
+// ---------- 多年走向 ----------
+// 多年總覽原本只是一張技術表，能看出每年的落宮，卻回答不了「這幾年怎麼一路變化」。
+// 這裡仍只使用 buildAnnualOverview 已經算出的年度舞台、四化落點與大限交界，
+// 把它們重組成跨年主線；不新增星曜算法，也不把任何一年排成吉年或凶年。
+
+const flightOf = (row, mutagen, relatedPalaces = null) => row.flights.find((flight) => (
+  flight.mutagen === mutagen && (!relatedPalaces || relatedPalaces.includes(flight.palaceName))
+)) ?? null;
+
+function annualTrendYear(row, topicConfig, previous) {
+  const related = topicConfig.relatedPalaces;
+  const annualDirect = !related || related.includes(row.annualPalace);
+  const lu = flightOf(row, '祿', related);
+  const quan = flightOf(row, '權', related);
+  const ji = flightOf(row, '忌', related);
+  const relevantFlights = related ? row.flights.filter((flight) => related.includes(flight.palaceName)) : row.flights;
+
+  const stage = annualDirect
+    ? `年度舞台在${row.annualPalaceWord}`
+    : `年度舞台在${row.annualPalaceWord}，不是「${topicConfig.label}」的直接宮位`;
+  const opportunity = lu || quan
+    ? [lu ? `較容易在${lifeWord(lu.palaceName)}增加投入` : null, quan ? `並在${lifeWord(quan.palaceName)}承擔或推動` : null].filter(Boolean).join('，')
+    : related ? `「${topicConfig.label}」相關宮位沒有祿、權直接落入，先看年度舞台的實際變化` : '當年的祿、權沒有形成可合併的單一重點，適合分開觀察';
+  const pressure = ji
+    ? `${lifeWord(ji.palaceName)}較容易卡住、反覆或需要調整（${ji.star}化忌）`
+    : related ? `化忌沒有直接落入「${topicConfig.label}」相關宮位，不必把其他領域的壓力硬套進來` : '當年的化忌落點未取得，無法描述壓力重心';
+
+  let transition = '這是所選區間的起點，先把當年的投入與壓力位置記下來。';
+  if (previous) {
+    const previousJi = flightOf(previous, '忌', related);
+    if (previousJi && ji && previousJi.palaceName === ji.palaceName) {
+      transition = `壓力重心延續在${lifeWord(ji.palaceName)}，表示前一年的課題仍值得持續追蹤。`;
+    } else if (previousJi && ji) {
+      transition = `壓力重心由${lifeWord(previousJi.palaceName)}轉到${lifeWord(ji.palaceName)}，處理方式不宜直接沿用前一年。`;
+    } else if (!previousJi && ji) {
+      transition = `這一年「${topicConfig.label}」開始出現直接的化忌落點，${lifeWord(ji.palaceName)}成為新增的調整重點。`;
+    } else if (previousJi && !ji) {
+      transition = `前一年直接落在「${topicConfig.label}」的化忌移出；原本的壓力不代表消失，但不再是本主題最直接的年度訊號。`;
+    } else {
+      transition = `連續兩年都沒有化忌直接落入「${topicConfig.label}」相關宮位，改看年度舞台與祿、權如何移動。`;
+    }
+  }
+
+  return {
+    ...row,
+    annualDirect,
+    relevantFlights,
+    stage,
+    opportunity,
+    pressure,
+    transition,
+    summary: `${stage}；${opportunity}。${pressure}。`,
+  };
+}
+
+function trendPhases(rows) {
+  return rows.reduce((phases, row) => {
+    const key = row.majorLimit ?? row.limitStatus;
+    const last = phases.at(-1);
+    if (last?.key === key) {
+      last.to = row.year;
+      last.years += 1;
+      return phases;
+    }
+    phases.push({
+      key,
+      from: row.year,
+      to: row.year,
+      years: 1,
+      majorLimit: row.majorLimit,
+      meaning: row.majorLimit
+        ? `${row.year} 起的這一段仍在 ${row.majorLimit} 的十年背景內。`
+        : row.limitStatus === 'before-start'
+          ? `${row.year} 起尚未進入第一個大限，這一段只比較流年本身。`
+          : `${row.year} 起已超出排定的大限，這一段只比較流年本身。`,
+    });
+    return phases;
+  }, []);
+}
+
+function recurringTrendFocus(rows, relatedPalaces) {
+  const byPalace = new Map();
+  rows.forEach((row) => row.flights.forEach((flight) => {
+    if (relatedPalaces && !relatedPalaces.includes(flight.palaceName)) return;
+    const item = byPalace.get(flight.palaceName) ?? {
+      palaceName: flight.palaceName, lifeArea: lifeWord(flight.palaceName), hits: 0, years: new Set(), mutagens: new Set(),
+    };
+    item.hits += 1;
+    item.years.add(row.year);
+    item.mutagens.add(flight.mutagen);
+    byPalace.set(flight.palaceName, item);
+  }));
+  return [...byPalace.values()]
+    .filter((item) => item.years.size >= 2)
+    .sort((a, b) => b.years.size - a.years.size || b.hits - a.hits || a.palaceName.localeCompare(b.palaceName, 'zh-Hant'))
+    .slice(0, 4)
+    .map((item) => ({
+      ...item,
+      years: [...item.years].sort((a, b) => a - b),
+      mutagens: [...item.mutagens],
+      meaning: `${item.lifeArea}在 ${item.years.size} 個年份被四化直接觸及，表示它是這段期間反覆需要投入、推動、整理或調整的生活領域。`,
+    }));
+}
+
+/**
+ * 將自訂年份區間組成可閱讀的多年走向。
+ * fromYear/toYear 可以反向傳入，合法範圍與 buildAnnualOverview 相同，會夾在虛歲 1～maxAge。
+ */
+export function buildAnnualTrend({ ziWei, input, fromYear, toYear, topic = 'overview', thisYear = new Date().getFullYear(), maxAge = 120 }) {
+  const overview = buildAnnualOverview({ ziWei, input, fromYear, toYear, topic, thisYear, maxAge });
+  const topicConfig = ANNUAL_TOPIC_CONFIG[topic] ?? ANNUAL_TOPIC_CONFIG.overview;
+  const years = overview.rows.map((row, index) => annualTrendYear(row, topicConfig, overview.rows[index - 1]));
+  const phases = trendPhases(overview.rows);
+  const recurringFocus = recurringTrendFocus(overview.rows, topicConfig.relatedPalaces);
+  const keyTurns = overview.rows.filter((row) => row.limitStart || row.key).map((row) => ({
+    year: row.year,
+    label: row.limitStart ? '十年背景切換' : '多個訊號集中',
+    meaning: row.reasons.slice(0, 2).join(' ') || '這一年進入新的十年背景，判讀時不能只沿用前一年的流年結論。',
+  }));
+  const mainLine = recurringFocus.length
+    ? `這段期間反覆回到${recurringFocus.slice(0, 2).map((item) => item.lifeArea).join('、')}；這是持續觀察的主線，不代表每年都會發生同一件事。`
+    : `這段期間在「${topicConfig.label}」相關宮位沒有連續兩年重複的四化落點，年度重心較分散，適合逐年看轉換，不要硬併成一個結論。`;
+  const background = phases.length === 1
+    ? `全部 ${years.length} 年都在同一個${phases[0].majorLimit ? '十年背景' : '大限狀態'}內，跨年差異主要來自流年命宮與四化移動。`
+    : `這段期間跨過 ${phases.length} 個十年背景區段；背景切換年的前後要分開讀，不能把整段視為同一種走法。`;
+
+  return {
+    ...overview,
+    years,
+    phases,
+    recurringFocus,
+    keyTurns,
+    summary: `${background} ${mainLine}`,
+    howToRead: '先看跨年主線，再逐年看「年度舞台、推動位置、壓力位置」如何移動。這裡描述的是注意力與處理方式的轉換，不是事件預言，也不替年份排名好壞。',
+    limitation: '多年走向只重組既有的大限、流年命宮與流年四化。它不能保證某年升職、結婚、獲利或發生特定事件；需要深讀某一年時，再點該年份進入八步驟判讀。',
+  };
+}
+
 // ---------- 逐條白話解讀 ----------
 // 使用者回饋：「這些東西具體是帶來什麼影響，我看完還是不懂。」
 // 原因是每一步只給了「規則」與「盤面事實」，中間那層——事實在講什麼——是空的。

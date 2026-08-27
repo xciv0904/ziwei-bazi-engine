@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { convertToZiWei } from '../src/engines/ziwei.js';
 import {
-  annualLimitStatus, annualYearRange, buildAnnualLesson, buildAnnualOverview, compareAnnualYears,
+  annualLimitStatus, annualYearRange, buildAnnualLesson, buildAnnualOverview, buildAnnualTrend, compareAnnualYears,
 } from '../src/engines/annual-learning.js';
 import { ANNUAL_TOPIC_CONFIG } from '../src/data/annual-learning.js';
 import {
@@ -139,6 +139,27 @@ check('總覽掃完 120 年在合理時間內（畫面每次重繪都會呼叫�
   buildAnnualOverview({ ziWei, input: golden.input, fromYear: range.from, toYear: range.to, thisYear: golden.year });
   return Date.now() - t < 400;
 })());
+
+// ---------- 自訂區間的多年走向 ----------
+const fiveYearTrend = buildAnnualTrend({
+  ziWei, input: golden.input, fromYear: golden.year, toYear: golden.year + 4, thisYear: golden.year,
+});
+check('五年走向從起始年往後列出五年，不混入過去年份', fiveYearTrend.from === golden.year && fiveYearTrend.to === golden.year + 4 && fiveYearTrend.years.length === 5);
+check('每年都回答年度舞台、推動、壓力與相較前年的轉換', fiveYearTrend.years.every((row) => row.stage && row.opportunity && row.pressure && row.transition));
+check('第一年明確標成區間起點，後續年份才做跨年比較', fiveYearTrend.years[0].transition.includes('起點') && fiveYearTrend.years.slice(1).every((row) => !row.transition.includes('區間的起點')));
+check('十年背景分段完整覆蓋所選區間', fiveYearTrend.phases.reduce((sum, phase) => sum + phase.years, 0) === fiveYearTrend.years.length);
+check('多年走向沿用總覽的命盤事實，不另算流年落點', fiveYearTrend.years.every((row, index) => row.annualPalace === fiveYearTrend.rows[index].annualPalace && row.flights === fiveYearTrend.rows[index].flights));
+check('起訖年反向傳入時會正常交換', (() => {
+  const reversed = buildAnnualTrend({ ziWei, input: golden.input, fromYear: golden.year + 2, toYear: golden.year, thisYear: golden.year });
+  return reversed.from === golden.year && reversed.to === golden.year + 2 && reversed.years.length === 3;
+})());
+check('工作走向只把工作相關宮位列為直接訊號', (() => {
+  const workTrend = buildAnnualTrend({ ziWei, input: golden.input, fromYear: golden.year, toYear: golden.year + 4, topic: 'work' });
+  const related = ANNUAL_TOPIC_CONFIG.work.relatedPalaces;
+  return workTrend.years.every((row) => row.relevantFlights.every((flight) => related.includes(flight.palaceName)))
+    && workTrend.recurringFocus.every((item) => related.includes(item.palaceName));
+})());
+check('多年走向保留非預言與不排名好壞的限制', fiveYearTrend.howToRead.includes('不替年份排名好壞') && fiveYearTrend.limitation.includes('不能保證'));
 
 // ---------- 回顧驗盤 ----------
 const reviewStore = (() => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; })();

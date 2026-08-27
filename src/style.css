@@ -1605,6 +1605,38 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .annual-overview__spans{display:flex;gap:6px;flex-wrap:wrap}
 .annual-overview__how,.annual-overview__limit{margin:0 0 12px;font:400 11.5px/1.8 var(--sans);color:var(--muted,#706a62)}
 .annual-overview__limit{margin:12px 0 0;padding-top:10px;border-top:1px dashed rgba(43,38,33,.16)}
+.annual-range-form{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;margin:0 0 14px;padding:11px 12px;border:1px solid var(--line,#ded6ca);border-radius:10px;background:rgba(255,255,255,.46)}
+.annual-range-form label{display:flex;align-items:center;gap:6px;font:600 11.5px/1.5 var(--sans);color:var(--muted,#706a62)}
+.annual-range-form select{min-width:136px;padding:7px 28px 7px 9px;border:1px solid var(--line,#ded6ca);border-radius:8px;background:#fff;color:var(--ink,#2b2621);font:600 12px/1.4 var(--sans)}
+.annual-trend-summary{margin:0 0 14px;padding:14px 15px;border-left:4px solid var(--red,#b94132);border-radius:8px;background:rgba(166,61,47,.06)}
+.annual-trend-summary h4,.annual-trend-groups h4,.annual-trend-years>h4{margin:0 0 7px;font:700 13px/1.5 var(--sans);color:var(--ink,#2b2621)}
+.annual-trend-summary p{margin:0;font:500 13px/1.85 var(--sans);color:var(--ink,#2b2621)}
+.annual-trend-groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.annual-trend-groups>section{padding:12px;border:1px solid var(--line,#ded6ca);border-radius:10px;background:rgba(255,255,255,.48)}
+.annual-trend-groups ul{margin:0;padding:0;list-style:none}
+.annual-trend-groups li{padding:8px 0;border-top:1px dashed rgba(43,38,33,.14)}
+.annual-trend-groups li:first-child{padding-top:0;border-top:0}
+.annual-trend-groups li:last-child{padding-bottom:0}
+.annual-trend-groups li>b,.annual-trend-groups li>button{margin-right:6px;font:700 12px/1.5 var(--sans)}
+.annual-trend-groups li>button{padding:0;border:0;background:transparent;color:var(--red,#b94132);cursor:pointer}
+.annual-trend-groups li>span{font:500 10.5px/1.5 var(--sans);color:var(--muted,#706a62)}
+.annual-trend-groups li>p{margin:4px 0 0;font:400 11.5px/1.75 var(--sans);color:var(--ink-60,#5d564d)}
+.annual-trend-years{margin-bottom:14px}
+.annual-trend-year{margin:0 0 9px;padding:13px 14px;border:1px solid var(--line,#ded6ca);border-radius:10px;background:rgba(255,255,255,.5)}
+.annual-trend-year.is-selected{border-color:rgba(166,61,47,.45);box-shadow:inset 3px 0 0 var(--red,#b94132)}
+.annual-trend-year>header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:9px}
+.annual-trend-year>header b{display:block;font:700 14px/1.5 var(--sans);color:var(--red,#b94132)}
+.annual-trend-year>header small{display:block;font:400 10.5px/1.5 var(--sans);color:var(--muted,#706a62)}
+.annual-trend-year__stage{margin:0 0 9px;font:600 12.5px/1.75 var(--sans);color:var(--ink,#2b2621)}
+.annual-trend-year dl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0}
+.annual-trend-year dl>div{padding:9px 10px;border-radius:8px;background:rgba(43,38,33,.035)}
+.annual-trend-year dt{margin:0 0 3px;font:700 10.5px/1.5 var(--sans);color:var(--muted,#706a62)}
+.annual-trend-year dd{margin:0;font:400 12px/1.75 var(--sans);color:var(--ink-60,#5d564d)}
+.annual-trend-year__shift{margin:9px 0 0;padding-top:8px;border-top:1px dashed rgba(43,38,33,.14);font:400 11.5px/1.75 var(--sans);color:var(--ink-60,#5d564d)}
+.annual-trend-year__shift b{font-weight:700;color:var(--ink,#2b2621)}
+.annual-technical{margin-top:12px;border-top:1px dashed rgba(43,38,33,.18);padding-top:11px}
+.annual-technical>summary{cursor:pointer;font:600 11.5px/1.6 var(--sans);color:var(--muted,#706a62)}
+.annual-technical .annual-overview__scroll{margin-top:10px}
 .annual-overview__keys{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 12px;font:400 12px/1.6 var(--sans)}
 .annual-key-pill{padding:5px 10px;border:1px solid rgba(166,61,47,.42);border-radius:999px;background:#fff;color:var(--red,#b94132);font:600 12px/1 var(--sans);cursor:pointer}
 .annual-key-pill.is-key--high{background:var(--red,#b94132);color:#fff}
@@ -1626,6 +1658,11 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .annual-ov-why li{margin-bottom:3px}
 .annual-ov-quiet{color:var(--muted,#706a62);opacity:.75}
 .annual-ov-tag{display:inline-block;margin-left:5px;padding:1px 6px;border-radius:999px;background:rgba(43,38,33,.1);font:600 10px/1.6 var(--sans)}
+@media(max-width:900px){.annual-trend-groups{grid-template-columns:1fr}}
+@media(max-width:620px){
+  .annual-range-form{align-items:stretch}.annual-range-form label{justify-content:space-between;flex:1 1 100%}.annual-range-form select{flex:1;min-width:0}
+  .annual-range-form button{width:100%}.annual-trend-year dl{grid-template-columns:1fr}.annual-trend-year>header{align-items:center}
+}
 
 /* ---------- 回顧驗盤 ---------- */
 .annual-review{margin-top:16px;border:1px solid var(--line,#ded6ca);border-radius:11px;background:rgba(255,255,255,.5);overflow:hidden}

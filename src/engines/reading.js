@@ -61,6 +61,7 @@ export {
   buildAnnualLearningSteps,
   buildAnnualLesson,
   buildAnnualOverview,
+  buildAnnualTrend,
   annualLimitStatus,
   annualYearRange,
   compareAnnualYears,
