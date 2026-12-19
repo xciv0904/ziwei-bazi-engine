@@ -648,7 +648,7 @@ async function loadSavedEntry(c) {
   // 使用者會以為資料壞了。舊存檔沒有這個欄位，normalize 會自動夾回預設值。
   state.school = normalizeZiWeiSchool(c.school ?? {});
   renderSchoolOptions();
-  if (await computeAll()) renderAll();
+  if (await computeAll()) { renderAll(); await openStart(); }
 }
 
 function renderSavedList() {
@@ -819,6 +819,7 @@ function renderHead() {
   $('#print-footer').textContent = '本內容由傳統命理規則自動組裝生成，僅供娛樂與文化參考，'
     + '不構成醫療、財務或任何人生決策建議。不同流派、換日與四化規則可能造成結果差異。'
     + `${state.data.hourUnknown ? '本張命盤時辰未知，以午時暫排：紫微宮位與八字時柱僅供參考，年月日柱不受影響。' : ''}`;
+  $('#book-btn').hidden = false;
   $('#print-btn').hidden = false;
   $('#copy-link-btn').hidden = false;
 
@@ -2793,9 +2794,11 @@ function renderTopics() {
         <span>Q${index + 1}</span><h3>${esc(contract.question)}</h3><i aria-hidden="true">›</i>
       </button>
       ${open ? `<div class="topic-question-body" id="topic-answer-${index}">
+        ${state.data.hourUnknown ? '<p>時辰不確定，暫以午時排盤，宮位與時柱相關解讀僅供參考。</p>' : ''}
         ${topicDirectAnswerHtml(report)}
         ${topicChartBasisHtml(report)}
         <button type="button" class="mini-btn topic-ai-btn" data-topic-question="${index}">複製這題給 AI 深入問</button>
+        ${['love', 'career'].includes(topic.key) ? `<a class="mini-btn tarot-link" href="https://xciv0904.github.io/tarot/" target="_blank" rel="noopener noreferrer">到 Mystic Deck 抽牌，整理${topic.key === 'love' ? '感情' : '工作'}上的疑問 ↗</a>` : ''}
       </div>` : ''}
     </article>`;
   }).join('');
@@ -3314,6 +3317,7 @@ function renderSynastry() {
         <div class="syn-names">${esc(a.name)} × ${esc(state.synastry.b.name)}</div>
         <div class="syn-score">${res.score}<small>/100</small></div>
         <div class="syn-tier">${esc(res.tier)}</div>
+        <p class="card-hint">契合指數僅供娛樂與討論，未經科學驗證，無法預測關係結果。</p>
         <button type="button" class="mini-btn" id="copy-syn-prompt">複製合盤 AI 提示詞</button>
       </div>
       <div class="accordion" style="margin-top:12px">${res.sections.map((s) => `
@@ -4112,6 +4116,95 @@ function renderAnnualReminderCard() {
   </div>`;
 }
 
+const starts = [
+  ['love.relationship-style', '感情', '怎樣相處最適合我？'],
+  ['career.work-content', '事業', '我適合做什麼工作？'],
+  ['money.spending', '財運', '我有什麼花錢習慣？'],
+  ['annual', '流年', '今年有哪些事值得留意？'],
+  ['comprehensive', '性格', '我是什麼樣的人？'],
+  ['synastry', '合盤', '兩個人怎麼相處更自在？'],
+];
+let pendingStart = '';
+
+function chooseStart(id) {
+  pendingStart = id;
+  const choice = starts.find(([key]) => key === id);
+  const hint = $('#start-hint');
+  hint.hidden = !choice;
+  $('#start-label').textContent = choice ? choice[2] : '';
+  for (const button of $$('[data-start]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.start === id));
+  }
+}
+
+async function openStart() {
+  const id = pendingStart;
+  if (!id) return;
+  chooseStart('');
+  let target;
+  if (id === 'annual') {
+    enterAnnualLearning();
+    return;
+  }
+  if (id.includes('.')) {
+    const topic = R.TOPIC_CATEGORIES.find(item => item.key === id.split('.')[0]);
+    state.topicKey = topic.key;
+    state.topicQuestion = topic.contracts.findIndex(item => item.id === id);
+    await switchView('topics');
+    target = $('.topic-question-card.open .topic-question-head');
+  } else {
+    await switchView(id);
+    target = id === 'comprehensive' ? $('.manual-card') : $('#view-synastry');
+  }
+  target?.scrollIntoView({ block: 'start' });
+}
+
+// 只取白話內容，與含有生辰資訊的整頁列印分開。
+function previewBook() {
+  const { ziWei, baZi, bzLuck, elements, input, hourUnknown } = state.data;
+  const manual = R.buildLifeManual({ ziWei, birthYear: Number(input.year) });
+  const cards = R.generatePlainBaziTopics(baZi, bzLuck, elements);
+  const chapters = [
+    [starts[0][0], '想一想最近一次讓你感到安心的互動。把對方當時做的事，說成一句具體的請求。'],
+    [starts[1][0], '挑出本週最投入的一件工作。下週再安排一次，看看是任務本身還是合作方式讓你投入。'],
+    [starts[2][0], '回看最近三筆非必要支出。隔一天再問自己，哪一筆仍然值得？'],
+    ['social.role', '回想最近一次團隊分工。下次接下任務前，先說清楚你能投入多少時間。'],
+  ].map(([id, action], index) => {
+    const topic = R.TOPIC_CATEGORIES.find(item => item.key === id.split('.')[0]);
+    const contract = topic.contracts.find(item => item.id === id);
+    const answer = topicReportFor(contract, ziWei, cards).directAnswer;
+    return `<article><small>0${index + 1}　／　${topic.label}</small><h2>${esc(contract.question)}</h2>
+      <p><b>紫微　</b>${esc(answer.ziweiAnswer ?? answer.answer)}</p>
+      ${answer.baziAnswer ? `<p><b>八字　</b>${esc(answer.baziAnswer)}</p>` : ''}
+      <aside>本週練習　${action}</aside></article>`;
+  });
+  const book = document.createElement('div');
+  book.id = 'reading-book';
+  book.innerHTML = `<nav><button class="mini-btn">返回命盤</button>
+    <button class="mini-btn">列印／另存 PDF</button>
+    <p>請在列印視窗選擇「另存為 PDF」，並關閉頁首及頁尾，以免印出網址。</p></nav>
+    <section><small>紫微斗數　╱　八字　　個人收藏版</small>
+    <h1>我的人生說明書</h1>
+    ${hourUnknown ? '<strong>出生時辰不確定，暫以午時排盤。宮位與時柱相關內容僅供參考。</strong>' : ''}
+    ${manual ? manual.opening.map(line => `<p>${esc(line)}</p>`).join('') : ''}
+    <p>感情　・　事業　・　財運　・　人際</p>
+    <small>依傳統命理規則整理，僅供文化與自我探索參考。</small></section>
+    <section>${chapters.slice(0, 2).join('')}</section><section>${chapters.slice(2).join('')}</section>`;
+  const y = window.scrollY;
+  document.body.append(book);
+  document.body.classList.add('reading-preview');
+  const [back, print] = book.querySelectorAll('button');
+  back.onclick = () => {
+    book.remove();
+    document.body.classList.remove('reading-preview');
+    $('#book-btn').focus({ preventScroll: true });
+    window.scrollTo(0, y);
+  };
+  print.onclick = () => window.print();
+  back.focus();
+  window.scrollTo(0, 0);
+}
+
 // 進站尚未排盤時的歡迎畫面
 function renderEmpty() {
   $('#page-title').textContent = '線上排盤';
@@ -4128,18 +4221,24 @@ function renderEmpty() {
     <div class="welcome-video-overlay" aria-hidden="true"></div>
     <div class="welcome-content">
       <div class="welcome-eyebrow">免費線上排盤・資料只在你的瀏覽器處理</div>
-      <h2 class="animate-fade-rise">用紫微與八字，看懂你現在最值得注意的方向</h2>
-      <p class="welcome-text animate-fade-rise-delay">不需要命理基礎。從愛情、工作、財運與近期運勢開始，再依需要查看完整命盤。</p>
+      <h2 class="animate-fade-rise">你想探索什麼？</h2>
+  <details id="quick-coins">
+    <summary>六爻起卦 <span>免填生辰</span></summary>
+    <p class="card-hint">在心裡想一個具體問題，例如「接受這份工作前，我還需要確認什麼？」不用輸入私事。每次模擬擲三枚錢，由下往上記錄六爻。</p>
+    <button type="button" class="mini-btn" id="coin-step">擲第一爻</button>
+    <div id="coin-result" aria-live="polite"></div>
+    <p class="card-hint">此處只展示卦象與動爻，尚未納甲裝卦。僅供文化體驗，請勿反覆起卦尋求特定答案。</p>
+  </details>
+      <h3>紫微八字排盤</h3>
+      <p class="welcome-text">先選一個問題，再填生辰。排盤後直接看解讀，雙人合盤會再請你填寫對方的資料。</p>
       <div class="welcome-preview">
-        <div><span>現在</span><b>今年最值得注意的事</b><small>近期重點與具體建議</small></div>
-        <div><span>關係</span><b>感情中的互動模式</b><small>從問題開始，不必讀懂術語</small></div>
-        <div><span>發展</span><b>適合發揮的工作方式</b><small>紫微與八字交叉整理</small></div>
+        ${starts.map(([id, label, question]) => `<button type="button" data-start="${id}" aria-pressed="false"><span>${label}　↗</span><b>${question}</b></button>`).join('')}
       </div>
-      <div class="welcome-steps"><div class="welcome-step"><b>1</b>輸入出生日期與時辰</div><div class="welcome-step"><b>2</b>產生命盤與重點摘要</div><div class="welcome-step"><b>3</b>閱讀報告、流年與宮位解析</div></div>
       <button type="button" class="welcome-cta animate-fade-rise-delay-2" id="welcome-start">免費排盤，開始看重點</button>
       <p class="welcome-text muted">生辰資料不會上傳。內容供文化研究與自我探索參考。</p>
     </div>
-  </div>${reminder ? `<div class="welcome-secondary reveal-section">${reminder}</div>` : ''}</div>`;
+  </div>
+${reminder ? `<div class="welcome-secondary reveal-section">${reminder}</div>` : ''}</div>`;
   // 歡迎畫面只放進真正看得到的那一頁。
   //
   // 原本是九個 view 各塞一份，衍生兩個問題：
@@ -4162,7 +4261,32 @@ function renderEmpty() {
   $('#chart-profile').hidden = true;
   document.body.classList.remove('has-chart');
   $$('.side-nav [data-view]').forEach((n) => { n.disabled = true; n.setAttribute('aria-disabled', 'true'); });
-  $('#welcome-start')?.addEventListener('click', () => {
+  if (new URLSearchParams(location.search).get('liuyao') === '1') $('#quick-coins').open = true;
+  const coinButton = $('#coin-step');
+  const coinResult = $('#coin-result');
+  const tosses = [];
+  coinButton.onclick = () => withLoading(coinButton, '起卦中…', async () => {
+    await ensureModules('divination');
+    tosses.push(...Array.from(crypto.getRandomValues(new Uint8Array(3)), value => value / 256));
+    const count = tosses.length / 3;
+    // 只展示已擲出的爻。六次都完成後才交給既有引擎判定本卦與變卦。
+    const sum = tosses.slice(-3).reduce((n, value) => n + (value >= .5 ? 3 : 2), 0);
+    const label = ['老陰・動', '少陽', '少陰', '老陽・動'][sum - 6];
+    coinResult.insertAdjacentHTML('afterbegin', `<p class="reading-line">第 ${count} 爻　${sum % 2 ? '━━━━━━' : '━━　━━'}　${sum}・${label}</p>`);
+    if (count === 6) {
+      let i = 0;
+      const result = mod.divination.castThreeCoins(() => tosses[i++]);
+      coinResult.insertAdjacentHTML('beforeend', `<h3>本卦・${esc(result.name)}</h3>
+        <p>${result.moving.length ? `第 ${result.moving.join('、')} 爻動，變卦為${esc(result.changedName)}。` : '六爻皆靜，本卦不變。'}</p>
+        <p>下卦象徵${esc(result.lower.image)}，上卦象徵${esc(result.upper.image)}。想想看，哪些條件是你能改變的？哪些還需要向別人確認？</p>`);
+      coinButton.hidden = true;
+    }
+  }).then(() => {
+    coinButton.textContent = `再擲一次（已完成 ${tosses.length / 3}／6）`;
+  }).catch(() => toast('起卦工具載入失敗，請確認網路連線後再試。'));
+  $('#clear-start').onclick = () => chooseStart('');
+  for (const button of $$('[data-start], #welcome-start')) button.addEventListener('click', () => {
+    chooseStart(button.dataset.start ?? '');
     $('.sidebar').classList.add('open');
     $('#sidebar-toggle').setAttribute('aria-expanded', 'true');
     // 首頁引導卡跟左側常駐表單其實是同一件事，點下去卻只是靜默 focus,
@@ -4317,6 +4441,7 @@ function setupControls() {
   // 列印：展開所有折疊區塊再叫瀏覽器列印。
   // CSS 的 @media print 已經強制 details 內容顯示，但把 open 也打開，
   // 使用者取消列印回到畫面時才看得到剛剛印了什麼，不會覺得「按了沒反應」。
+  $('#book-btn').addEventListener('click', previewBook);
   $('#print-btn').addEventListener('click', () => {
     document.querySelectorAll('#main-content details').forEach((d) => { d.open = true; });
     if (typeof globalThis.print === 'function') globalThis.print();
@@ -4377,6 +4502,7 @@ function setupControls() {
           $('#sidebar-toggle').setAttribute('aria-expanded', 'false');
           $('#main-content').focus();
         }
+        await openStart();
       }
     });
   });

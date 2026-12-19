@@ -1811,3 +1811,52 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .pill-group.field-invalid {
   border-radius: 8px; outline: 2px solid rgba(166,61,47,.55); outline-offset: 3px;
 }
+
+.welcome-preview button {
+  text-align: left;
+  padding: 16px;
+  background: rgba(255,255,255,.62);
+  border: 1px solid rgba(43,38,33,.13);
+  border-radius: 12px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.welcome-preview button:is(:hover,:focus-visible,[aria-pressed=true]) {
+  border-color: var(--red);
+  background: #fff6ec;
+}
+.welcome-preview button span { font-size: 13px; }
+#start-hint { color: var(--red); line-height: 2; font-size: 14px; }
+.tarot-link { display: inline-block; text-decoration: none; margin-top: 8px; }
+@media (max-width: 720px) {
+  .welcome-preview { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .welcome-preview button { padding: 12px; }
+}
+body.reading-preview > :not(#reading-book) { display: none !important; }
+#reading-book { width: min(100%,760px); margin: auto; font: 16px/1.85 var(--serif); }
+#reading-book nav { padding: 16px; font: 14px/1.8 var(--sans); }
+#reading-book section { background: white; margin-bottom: 20px; padding: clamp(20px,5vw,56px); }
+#reading-book h1 { margin: 32px 0; font-size: clamp(28px,6vw,48px); }
+#reading-book h2 { font-size: 21px; }
+#reading-book p { margin: 12px 0; }
+#reading-book :is(small,b,strong) { color: var(--red); }
+#reading-book aside { padding-left: 14px; border-left: 2px solid var(--red); }
+#reading-book article + article { border-top: 1px solid #dbcdbd; margin-top: 32px; padding-top: 32px; }
+@media print {
+  #reading-book nav { display: none; }
+  #reading-book section { padding: 0; margin: 0; }
+  #reading-book section + section { break-before: page; }
+  #reading-book article { break-inside: avoid; }
+}
+
+#quick-coins { background: #fffaf2; border-radius: 14px; margin: 16px 0 24px; }
+#quick-coins summary {
+  cursor: pointer; color: white; background: var(--red); border-radius: 14px;
+  padding: 16px; font: 600 19px/1.5 var(--serif);
+}
+#quick-coins summary span { font: 14px var(--sans); margin-left: 8px; }
+#quick-coins summary::after { content: '＋'; float: right; }
+#quick-coins[open] summary::after { content: '−'; }
+#quick-coins[open] { padding-bottom: 12px; }
+#quick-coins > :not(summary) { margin: 12px 16px; }
+#quick-coins #coin-step { padding: 12px 20px; font-size: 16px; }

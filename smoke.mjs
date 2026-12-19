@@ -54,6 +54,7 @@ const pickGender = (v = 'female') => $$('#gender-toggle .pill').find((p) => p.da
 
 // --- 進站空白狀態（未排盤） ---
 check('進站顯示歡迎畫面', $('#view-dashboard').textContent.includes('免費排盤，開始看重點'));
+check("首頁有六個探索入口", $$("[data-start]").length === 6);
 check('進站不顯示任何命盤', $$('.palace-cell').length === 0);
 check('側邊導覽保留核心功能並將延伸功能收進更多工具', $$('.side-nav .section-label').length === 1 && !!$('.more-tools'));
 
@@ -90,6 +91,10 @@ pickGender();
 $('#birth-form').dispatchEvent(new w.Event('submit'));
 await settle();
 check('排盤成功後錯誤訊息應消失', $('#birth-date-error').hidden);
+$("#book-btn").click();
+check("收藏版有四個生活主題並省略姓名", $$("#reading-book article").length === 4 && !$("#reading-book").textContent.includes("Shelly"));
+$("#reading-book button").click();
+check("離開預覽移除收藏版內容", !$("#reading-book"));
 
 // --- 命盤總覽 ---
 check('12 宮位格', $$('.palace-cell').length === 12);

@@ -80,6 +80,7 @@
         <div class="divider"></div>
 
         <form id="birth-form">
+          <div id="start-hint" hidden><span id="start-label"></span> <button class="mini-btn" type="button" id="clear-start">改看總覽</button></div>
           <div class="section-label">輸入生辰</div>
           <div id="chart-profile" class="chart-profile" hidden>
             <div><span>目前命盤</span><strong id="chart-profile-text"></strong></div>
@@ -192,6 +193,7 @@
                這裡只留容器，避免同一組標籤在 HTML 與 JS 各寫一份、改了一邊忘了另一邊 -->
           <div class="reading-mode-toggle" id="reading-mode-toggle" role="group" aria-label="閱讀模式" hidden></div>
           <button type="button" id="copy-link-btn" class="print-btn" hidden>複製這一頁連結</button>
+          <button type="button" id="book-btn" class="mini-btn" hidden>預覽人生說明書 PDF</button>
           <button type="button" id="print-btn" class="print-btn" hidden>列印／存 PDF</button>
         </div>
         <section id="view-dashboard"></section>
